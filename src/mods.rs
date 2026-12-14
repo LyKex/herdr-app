@@ -1042,7 +1042,7 @@ pub fn send_command_to(copy: u64, command: &str) -> bool {
     })
 }
 
-/// The copies on screen now (`prepare_load` numbers them).
+/// The copies on screen now (`with_load_policy` numbers them).
 pub fn set_shown_copies(copies: std::collections::HashSet<u64>) {
     SHOWN_COPIES.with(|s| *s.borrow_mut() = copies);
 }
@@ -1768,15 +1768,29 @@ pub fn install_policy() -> async_channel::Receiver<Request> {
     rx
 }
 
-/// Gives the next mod copy to load a policy of its own: its `herdr` module
-/// (its props, its identity) and its localStorage file. The shell hands every
-/// view a copy of the default, so each copy needs a fresh policy for its host
-/// module. Persistent storage is shared by path.
-/// Readies the next load of `inst`; returns the copy's number (for commands).
-pub fn prepare_load(inst: &Instance) -> u64 {
+/// Give the checker and each live view the same private imports. The host
+/// supplies the document path, so the JS component cannot substitute one.
+pub fn view_policy(policy: herdr_shell::policy::Policy, name: &str, props: &Value, machine: Option<&str>) -> herdr_shell::policy::Policy {
+    if name == crate::pdf::MOD_NAME {
+        let props = crate::pdf::check_location(machine).map(|_| props);
+        policy.with_host_module(crate::pdf::module(props)).expect("valid PDF module")
+    } else {
+        policy
+    }
+}
+
+/// The shell copies the default policy into each new view. Each copy gets
+/// its own host modules. Persistent storage is shared by path.
+pub fn with_load_policy<T>(inst: &Instance, machine: Option<&str>, load: impl FnOnce() -> T) -> (u64, T) {
     let (copy, policy) = mod_policy(inst);
-    herdr_shell::policy::set_default(policy);
-    copy
+    herdr_shell::policy::set_default(view_policy(policy, &inst.name, &inst.props, machine));
+    let result = load();
+    if inst.name == crate::pdf::MOD_NAME {
+        // The default would otherwise keep the viewer and its textures alive
+        // after the last loaded pane closes, even on a failed load.
+        herdr_shell::policy::set_default(herdr_shell::policy::Policy::new());
+    }
+    (copy, result)
 }
 
 fn mod_policy(inst: &Instance) -> (u64, herdr_shell::policy::Policy) {

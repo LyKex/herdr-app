@@ -588,7 +588,8 @@ fn describe_with_values(
     static NEXT_STORE: AtomicU64 = AtomicU64::new(0);
     let policy = Policy::new()
         .with_storage_path(staged.0.join(format!("store-{}.json", NEXT_STORE.fetch_add(1, Ordering::Relaxed))))
-        .with_capabilities(Capabilities::new().storage(true).read_roots([staged.0.clone()]))
+        .with_capabilities(Capabilities::new().storage(true).read_roots([staged.0.clone()]));
+    let policy = view_policy(policy, entry.strip_prefix("mods/").unwrap_or(entry), values.get("props").unwrap_or(&Value::Null), None)
         .with_host_module(module(values, calls.clone()))?;
     let runtime = ShellRuntime::new_isolated()?;
     let root = setup.map(|s| staged.wrapper(entry, s)).unwrap_or_else(|| staged.0.join(entry));
@@ -610,6 +611,25 @@ fn describe_with_values(
 
 fn props() -> Value {
     json!({"overlay":"o1","pane":"p1","terminal":"t1","space":"s1","tab":"pane","target":{"pane":"p1","terminal":"t1","id":"s1","space":"s1"},"title":"Fixture","value":"Name","message":"A prefilled message","command":{"name":"space.rename","args":{"id":"s1"}},"notification":{"title":"Finished","body":"Build done","action":{"name":"app.help"}},"action":"new"})
+}
+
+#[gpui::test]
+fn pdf_component_is_available_only_to_the_viewer(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    let root = staged.0.join("mods/pdf-viewer");
+    let runtime = ShellRuntime::new_isolated().unwrap();
+    for name in ["pdf-viewer", "files"] {
+        herdr_shell::policy::set_default(view_policy(Policy::new(), name, &Value::Null, None));
+        let window = cx.add_window(|_, _| Empty);
+        let result = window.update(cx, |_, window, cx| runtime.check(&root, window, cx)).unwrap();
+        gpui::AnyWindowHandle::from(window).update(cx, |_, window, _| window.remove_window()).unwrap();
+        if name == "pdf-viewer" {
+            assert!(!result.unwrap().is_empty());
+        } else {
+            assert!(result.is_err(), "the previous copy must not leak its private import");
+        }
+    }
 }
 
 #[gpui::test]

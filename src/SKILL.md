@@ -49,9 +49,13 @@ even when the tab bar shows the program or its session title.
 herdr-app do space.new --name api --folder /path/to/api
 herdr-app do tab.new --name "fix login" --argv '["claude"]' --task "Look at the login bug"
 herdr-app do pane.split --direction right --pane p12
+herdr-app do pane.split '{"pane":"p12","direction":"right","mod":"pdf-viewer","props":{"path":"/absolute/paper.pdf"}}'
 herdr-app do agent.focus --terminal t7
 herdr-app do agent.select --index 3
 ```
+
+The PDF viewer accepts absolute local paths outside WSL. Click a PDF in
+Files to open the same split. Find and single-page copy need a text layer.
 
 `agent.select` uses the same navigation order as `agent.next` (1 = first).
 In `keys.json`, `agent.select:3` selects the third agent in that order.

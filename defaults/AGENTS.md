@@ -143,6 +143,12 @@ the highlighted line shows where it will land.
   with the same address; its original command is never run again. Splits
   and mod panes stay. An exited or killed terminal is closed, not restarted.
   Focus, zoom, recent spaces, settled tabs and seen attention stay on this screen.
+- Click a local PDF in Files to open it in a right split. To open it directly,
+  use `pane.split {"direction":"right","mod":"pdf-viewer","props":{"path":"/absolute/paper.pdf"}}`
+  or pass the same mod and props to `tab.new`. Click the document to focus it.
+  Use Ctrl+F to find and Ctrl+C to copy a selection on one page (Cmd on macOS).
+  Both need a text layer. Remote spaces, WSL and password prompts are unsupported.
+  The native component is private to the shipped `pdf-viewer` mod.
 - Every terminal is a core terminal. Herdr labels the ones it starts with
   `herdr.space=<id>` and `herdr.tab=<id>`. **A terminal with those
   labels shows up there**, even one you start yourself:

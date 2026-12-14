@@ -25,6 +25,7 @@ mod macos;
 mod macos_check;
 mod mods;
 mod mod_files;
+mod pdf;
 mod process_cwd;
 mod programs;
 mod remote_shell;
@@ -121,6 +122,10 @@ fn main() {
         mods::install_check_policy();
         if args[1] == "check" && let Some(path) = link_check_path(&args[2..]) {
             let dir = if path.is_file() { path.parent().unwrap_or(path) } else { path };
+            let resolved = dir.canonicalize();
+            if let Some(name) = resolved.as_deref().unwrap_or(dir).file_name().and_then(|s| s.to_str()) {
+                herdr_shell::policy::update_default(|policy| mods::view_policy(policy, name, &serde_json::Value::Null, None));
+            }
             match mods::check_link_mod(dir) {
                 Ok(true) if dir.join("link.js").is_file() && !dir.join("main.js").is_file() => {
                     println!("check passed: {}", dir.display());

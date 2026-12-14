@@ -1,7 +1,7 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run } from "herdr";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -235,6 +235,18 @@ export default class Files extends View {
     this.code?.release(); this.code = null; this.file = path; this.fileError = null;
     if (!path || !cx) return;
     const context = this.context, root = this.root, on = this.on;
+    if (/\.pdf$/i.test(path)) {
+      // A layout terminal can belong to a different machine than the active space.
+      if (on || spaces().find(s => s.active)?.machine || settings()?.wsl) {
+        this.fileError = "PDF viewing is only available for local files outside WSL.";
+        cx.notify();
+        return;
+      }
+      // Keep the tree open. Restoring a saved text preview must never split again.
+      this.file = null;
+      if (this.current(context)) run("pane.split", { direction: "right", mod: "pdf-viewer", props: { path: under(root, path) } });
+      return;
+    }
     cx.spawn(async cx => {
       try {
         const text = await readTextFile(under(root, path), { on });

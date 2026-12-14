@@ -5,3 +5,7 @@ accepted = [
     "BSL-1.0", "Unlicense", "OFL-1.1", "Apache-2.0 WITH LLVM-exception",
     "bzip2-1.0.6", "CDLA-Permissive-2.0",
 ]
+
+# The all-target graph includes rav1e's cfg(fuzzing) dependency.
+[libfuzzer-sys]
+accepted = ["NCSA"]

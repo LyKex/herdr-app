@@ -371,7 +371,7 @@ fn out_of_memory(error: &anyhow::Error) -> bool {
 
 struct Copy {
     inst: Instance,
-    /// Its number for commands (`mods::prepare_load`); 0 if it never loaded.
+    /// Its number for commands (`mods::with_load_policy`); 0 if it never loaded.
     id: u64,
     root: Option<Entity<ShellRoot>>,
     _watch: Option<Watcher>,
@@ -1890,7 +1890,7 @@ impl AppWindow {
         let want: HashMap<String, Instance> = mods_visible.into_iter().collect();
         for (slot, inst) in want {
             if !self.copies.contains_key(&slot) {
-                let copy = self.load(inst, window, cx);
+                let copy = self.load(&slot, inst, window, cx);
                 if slot.starts_with("float:")
                     && let Some(root) = &copy.root
                 {
@@ -2120,15 +2120,19 @@ impl AppWindow {
         self.folders.get(name).filter(|folder| folder.has_view)
     }
 
-    fn load(&self, inst: Instance, window: &mut Window, cx: &mut Context<Self>) -> Copy {
+    fn load(&self, slot: &str, inst: Instance, window: &mut Window, cx: &mut Context<Self>) -> Copy {
         let mut copy = Copy { inst, id: 0, root: None, _watch: None, error: None };
         let (Some(runtime), Some(folder)) = (&self.runtime, self.view_mod(&copy.inst.name)) else {
             copy.error = Some(format!("no mod folder ~/.config/herdr-app/mods/{}", copy.inst.name));
             return copy;
         };
-        copy.id = mods::prepare_load(&copy.inst);
         self.mod_stamps.borrow_mut().entry(copy.inst.name.clone()).or_insert_with(|| crate::files::mod_stamp(&folder.dir));
-        match runtime.try_load(&folder.dir, window, cx) {
+        // Mirrored layouts preserve props verbatim. Only the owning space
+        // tells us whether a saved path refers to this computer.
+        let machine = self.model.space_of(slot).and_then(|space| space.machine.as_deref());
+        let (id, loaded) = mods::with_load_policy(&copy.inst, machine, || runtime.try_load(&folder.dir, window, cx));
+        copy.id = id;
+        match loaded {
             Ok(root) => {
                 if self.file_events.is_none() {
                     copy._watch = runtime.watch(&root, window, cx).map_err(|e| tracing::warn!("{}: no hot reload: {e:#}", copy.inst.name)).ok();
@@ -3163,6 +3167,9 @@ impl AppWindow {
             return Err(format!("no mod {m:?} in mods/"));
         }
         let machine = self.machine_of(&space);
+        if m == crate::pdf::MOD_NAME {
+            crate::pdf::check_location(machine.as_deref())?;
+        }
         self.require_document(machine.as_deref())?;
         let (ctx, pane) = (self.model.fresh_id_on("tb", machine.as_deref()), self.model.fresh_id_on("p", machine.as_deref()));
         self.add_new_tab(&space, Tab::with_pane(&ctx, name.trim(), Node::block(pane.clone(), Content::Mod { name: m, props })), focus);
@@ -3203,6 +3210,9 @@ impl AppWindow {
             return Err(format!("no mod {name:?} in mods/"));
         }
         let machine = self.model.space_of(&target).and_then(|s| s.machine.clone());
+        if name == crate::pdf::MOD_NAME {
+            crate::pdf::check_location(machine.as_deref())?;
+        }
         self.require_document(machine.as_deref())?;
         let new = self.model.fresh_id_on("p", machine.as_deref());
         self.model.split_with(&target, axis, Node::block(new.clone(), Content::Mod { name, props }));
@@ -4569,7 +4579,7 @@ impl AppWindow {
             focus.focus(window, cx);
         }
         if layout.is_none() {
-            let copy = self.load(Instance { name, props }, window, cx);
+            let copy = self.load(&slot, Instance { name, props }, window, cx);
             // Popups (menus) are as tall as what's in them; `height` is the most.
             if fit
                 && let Some(root) = &copy.root
@@ -5011,7 +5021,7 @@ impl AppWindow {
             focus.focus(window, cx);
         }
         for (slot, inst, fit) in reopen {
-            let copy = self.load(inst, window, cx);
+            let copy = self.load(&slot, inst, window, cx);
             if fit
                 && let Some(root) = &copy.root
             {

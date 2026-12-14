@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const source = await readFile(new URL("../defaults/mods/files/main.js", import.meta.url), "utf8");
+const loadFiles = new Function("View", "readTextFile", "run", "spaces", "settings",
+  `${source.replace(/^import .*;$/gm, "").replace("export default class", "class")}; return Files;`);
 const directorySource = source.slice(source.indexOf("async function directory("), source.indexOf("\nexport default class"));
 const loadDirectory = (exec: Function, platform: string, settings = {}) => new Function("exec", "window", "settings", `${directorySource}; return directory;`)(exec, () => ({ platform }), () => settings);
 const directory = loadDirectory(
@@ -18,9 +20,7 @@ const directory = loadDirectory(
 
 test("Files previews guest files under / without constructing a UNC path", async () => {
   const reads: string[] = [];
-  const Files = new Function("View", "readTextFile", `${source.replace(/^import .*;$/gm, "").replace("export default class", "class")}; return Files;`)(
-    class {}, async (path: string) => { reads.push(path); return null; },
-  );
+  const Files = loadFiles(class {}, async (path: string) => { reads.push(path); return null; });
   const files = new Files();
   files.root = "/";
   files.current = () => true;
@@ -28,6 +28,30 @@ test("Files previews guest files under / without constructing a UNC path", async
   files.show("etc/hosts", { spawn: (f: (cx: { notify(): void }) => Promise<void>) => { pending = f({ notify() {} }); } });
   await pending;
   expect(reads).toEqual(["/etc/hosts"]);
+});
+
+test("Files opens a local PDF beside the pane without saving a preview to reopen", () => {
+  const calls: unknown[][] = [];
+  const Files = loadFiles(class {}, undefined, (...args: unknown[]) => calls.push(args), () => [{ active: true, machine: null }], () => ({}));
+  const files = new Files();
+  files.root = "/tmp/papers/";
+  files.current = () => true;
+  files.show("中文/First draft.PdF", {});
+  expect(files.file).toBeNull();
+  files.current = () => false;
+  files.show("stale.pdf", {});
+  expect(calls).toEqual([["pane.split", { direction: "right", mod: "pdf-viewer", props: { path: "/tmp/papers/中文/First draft.PdF" } }]]);
+});
+
+test("Files rejects PDFs from a remote source, in a remote space, or in WSL", () => {
+  for (const [on, machine, wsl] of [["remote", null, null], [null, "remote", null], [null, null, "Ubuntu"]]) {
+    const Files = loadFiles(class {}, undefined, undefined, () => [{ active: true, machine }], () => ({ wsl }));
+    const files = new Files();
+    files.on = on;
+    files.current = () => true;
+    files.show("paper.pdf", { notify() {} });
+    expect(files.fileError).toContain("local");
+  }
 });
 
 test("Files retries a remote Windows directory with PowerShell on that machine", async () => {
