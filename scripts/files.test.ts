@@ -30,7 +30,7 @@ test("Files previews guest files under / without constructing a UNC path", async
   expect(reads).toEqual(["/etc/hosts"]);
 });
 
-test("Files opens a local PDF beside the pane without saving a preview to reopen", () => {
+test("Files requests a reusable PDF preview only for a current click", () => {
   const calls: unknown[][] = [];
   const Files = loadFiles(class {}, undefined, (...args: unknown[]) => calls.push(args), () => [{ active: true, machine: null }], () => ({}));
   const files = new Files();
@@ -40,7 +40,7 @@ test("Files opens a local PDF beside the pane without saving a preview to reopen
   expect(files.file).toBeNull();
   files.current = () => false;
   files.show("stale.pdf", {});
-  expect(calls).toEqual([["pane.split", { direction: "right", mod: "pdf-viewer", props: { path: "/tmp/papers/中文/First draft.PdF" } }]]);
+  expect(calls).toEqual([["pane.split", { direction: "right", mod: "pdf-viewer", props: { path: "/tmp/papers/中文/First draft.PdF", preview: true } }]]);
 });
 
 test("Files rejects PDFs from a remote source, in a remote space, or in WSL", () => {

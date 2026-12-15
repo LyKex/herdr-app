@@ -55,7 +55,12 @@ herdr-app do agent.select --index 3
 ```
 
 The PDF viewer accepts absolute local paths outside WSL. Click a PDF in
-Files to open the same split. Find and single-page copy need a text layer.
+Files to open a right split. Further clicks reuse one preview per tab or
+focus an already open PDF. Use the command above for a separate viewer.
+Files follows the focused PDF's folder.
+Ctrl+scroll zooms around the pointer. Click the document, then hold Space and
+drag to pan. Release Space to select text. The viewer is read-only. Find and
+single-page copy need a text layer.
 
 `agent.select` uses the same navigation order as `agent.next` (1 = first).
 In `keys.json`, `agent.select:3` selects the third agent in that order.

@@ -143,9 +143,12 @@ the highlighted line shows where it will land.
   with the same address; its original command is never run again. Splits
   and mod panes stay. An exited or killed terminal is closed, not restarted.
   Focus, zoom, recent spaces, settled tabs and seen attention stay on this screen.
-- Click a local PDF in Files to open it in a right split. To open it directly,
+- Files reuses one PDF preview per tab. The first click opens a right split.
+  Clicking an open PDF focuses it without resetting the view. For a separate viewer,
   use `pane.split {"direction":"right","mod":"pdf-viewer","props":{"path":"/absolute/paper.pdf"}}`
-  or pass the same mod and props to `tab.new`. Click the document to focus it.
+  or pass the same mod and props to `tab.new`. Files follows the focused PDF's folder.
+  Ctrl+scroll zooms around the pointer. Click the document to focus it, then
+  hold Space and drag to pan. Release Space to select text in the read-only viewer.
   Use Ctrl+F to find and Ctrl+C to copy a selection on one page (Cmd on macOS).
   Both need a text layer. Remote spaces, WSL and password prompts are unsupported.
   The native component is private to the shipped `pdf-viewer` mod.

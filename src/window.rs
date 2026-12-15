@@ -2270,7 +2270,14 @@ impl AppWindow {
                     "shown": null, "agent": self.shown_agent(), "cwd": self.cwds.get(address) }));
             }
             let pane = ctx.focused_pane()?;
-            let cwd = (if self.shows_agent() { self.shown_agent() } else { m.address_of(&pane) }).and_then(|a| self.cwds.get(&a).cloned());
+            let cwd = (if self.shows_agent() { self.shown_agent() } else { m.address_of(&pane) })
+                .and_then(|a| self.cwds.get(&a).cloned())
+                .or_else(|| match ctx.root.find(&pane)?.content()? {
+                    Content::Mod { name, props } if name == crate::pdf::MOD_NAME => {
+                        crate::pdf::folder(props, p.machine.as_deref())
+                    }
+                    _ => None,
+                });
             Some(json!({ "space": p.id, "tab": ctx.id, "terminal": m.address_of(&pane), "shown": self.swapped.get(&pane),
                 "pane": pane, "agent": self.shown_agent(), "cwd": cwd }))
         });
@@ -3214,6 +3221,11 @@ impl AppWindow {
             crate::pdf::check_location(machine.as_deref())?;
         }
         self.require_document(machine.as_deref())?;
+        if name == crate::pdf::MOD_NAME && props["preview"] == true
+            && let Some(id) = crate::pdf::reuse_preview(&mut self.model, &target, &props)
+        {
+            return Ok(json!({ "pane": id }));
+        }
         let new = self.model.fresh_id_on("p", machine.as_deref());
         self.model.split_with(&target, axis, Node::block(new.clone(), Content::Mod { name, props }));
         Ok(json!({ "pane": new }))

@@ -242,9 +242,9 @@ export default class Files extends View {
         cx.notify();
         return;
       }
-      // Keep the tree open. Restoring a saved text preview must never split again.
+      // Keep the tree open. Only an explicit click should update the tab's preview.
       this.file = null;
-      if (this.current(context)) run("pane.split", { direction: "right", mod: "pdf-viewer", props: { path: under(root, path) } });
+      if (this.current(context)) run("pane.split", { direction: "right", mod: "pdf-viewer", props: { path: under(root, path), preview: true } });
       return;
     }
     cx.spawn(async cx => {

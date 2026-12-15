@@ -6,6 +6,8 @@ use gpui_pdf::{PdfEvent, PdfStyle, PdfView};
 use herdr_shell::HostModule;
 use serde_json::Value;
 
+use crate::layout::{Content, Kind};
+use crate::model::Model;
 use crate::settings::color;
 
 pub(crate) const MOD_NAME: &str = "pdf-viewer";
@@ -15,6 +17,52 @@ pub(crate) fn check_location(machine: Option<&str>) -> Result<(), &'static str> 
         return Err("PDF viewing is only available for local files outside WSL.");
     }
     Ok(())
+}
+
+/// Give Files a directory even though the viewer has no terminal cwd.
+pub(crate) fn folder(props: &Value, machine: Option<&str>) -> Option<String> {
+    check_location(machine).ok()?;
+    let path = std::path::Path::new(props.get("path")?.as_str()?);
+    if !path.is_absolute() {
+        return None;
+    }
+    Some(path.parent()?.to_str()?.to_owned())
+}
+
+/// Resolve each Files click against the live tab, even when several clicks
+/// arrive before Files gets its next snapshot. Explicit splits stay independent.
+pub(crate) fn reuse_preview(model: &mut Model, target: &str, props: &Value) -> Option<String> {
+    let path = props.get("path")?.as_str()?;
+    let tab_id = model.tab_of(target)?.id.clone();
+    let tab = model.tab_mut(&tab_id)?;
+    let mut preview = None;
+    for pane in tab.root.panes() {
+        let Some(Content::Mod { name, props }) = pane.content() else {
+            continue;
+        };
+        if name != MOD_NAME {
+            continue;
+        }
+        // Leave the loaded instance (including zoom, scroll and Find) intact.
+        if props["path"] == path {
+            let id = pane.id.clone();
+            tab.focus(&id);
+            return Some(id);
+        }
+        if props["preview"] == true {
+            preview = Some(pane.id.clone());
+        }
+    }
+    let id = preview?;
+    let Kind::Block {
+        content: Content::Mod { props: current, .. },
+    } = &mut tab.root.find_mut(&id)?.kind
+    else {
+        return None;
+    };
+    *current = props.clone();
+    tab.focus(&id);
+    Some(id)
 }
 
 pub(crate) fn module(props: Result<&Value, &'static str>) -> HostModule {
@@ -138,6 +186,74 @@ impl Render for PdfPane {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::{Axis, Node};
+    use crate::model::Tab;
+    use serde_json::json;
+
+    #[test]
+    fn files_reuses_the_tabs_preview_and_preserves_explicit_splits() {
+        let mut model = Model::default();
+        model.add_space("s", "papers", "/", Tab::new("a", "", "shell", "t1"));
+        let viewer = |id: &str, props| {
+            Node::block(
+                id,
+                Content::Mod {
+                    name: MOD_NAME.into(),
+                    props,
+                },
+            )
+        };
+        let fixed = json!({"path":"/manual.pdf"});
+        let first = json!({"path":"/first.pdf", "preview":true});
+        let next = json!({"path":"/next.pdf", "preview":true});
+        assert!(model.split_with("shell", Axis::Row, viewer("manual", fixed.clone())));
+        assert_eq!(reuse_preview(&mut model, "shell", &first), None);
+        assert!(model.split_with("shell", Axis::Row, viewer("preview", first.clone())));
+        assert!(model.focus_pane("shell"));
+        let original = model.tab("a").unwrap().root.clone();
+        assert_eq!(
+            reuse_preview(&mut model, "shell", &first).as_deref(),
+            Some("preview")
+        );
+        assert_eq!(model.focused_pane().as_deref(), Some("preview"));
+        assert_eq!(model.tab("a").unwrap().root, original);
+        assert_eq!(
+            reuse_preview(&mut model, "preview", &next).as_deref(),
+            Some("preview")
+        );
+        let manual = json!({"path":"/manual.pdf", "preview":true});
+        assert_eq!(
+            reuse_preview(&mut model, "preview", &manual).as_deref(),
+            Some("manual")
+        );
+        let root = &model.tab("a").unwrap().root;
+        assert_eq!(root.panes().len(), 3);
+        assert_eq!(
+            root.find("manual").unwrap().content(),
+            viewer("manual", fixed).content()
+        );
+        assert_eq!(
+            root.find("preview").unwrap().content(),
+            viewer("preview", next.clone()).content()
+        );
+        assert!(model.add_tab("s", Tab::new("b", "", "other", "t2")));
+        assert_eq!(reuse_preview(&mut model, "other", &next), None);
+        model.remove_pane("preview");
+        assert_eq!(reuse_preview(&mut model, "shell", &next), None);
+    }
+
+    #[test]
+    fn files_follows_only_local_absolute_pdf_paths() {
+        let dir = std::env::temp_dir().join("paper collection");
+        let props = serde_json::json!({ "path": dir.join("file.pdf") });
+        assert_eq!(folder(&props, None).as_deref(), dir.to_str());
+        assert_eq!(folder(&props, Some("remote")), None);
+        assert_eq!(
+            folder(&serde_json::json!({"path": "dir/file.pdf"}), None),
+            None
+        );
+        assert_eq!(folder(&Value::Null, None), None);
+    }
 
     #[test]
     fn never_opens_mirrored_paths_locally() {

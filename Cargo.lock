@@ -3006,8 +3006,6 @@ dependencies = [
 [[package]]
 name = "gpui-pdf"
 version = "0.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2938c47b906d7779e4e35a3364a9cec9f62a73c633a63cea374581b0214e9e8a"
 dependencies = [
  "gpui-pre",
  "hayro",
