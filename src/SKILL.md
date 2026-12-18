@@ -54,8 +54,10 @@ herdr-app do agent.focus --terminal t7
 herdr-app do agent.select --index 3
 ```
 
-The PDF viewer accepts absolute local paths outside WSL. Click a PDF in
-Files to open a right split. Further clicks reuse one preview per tab or
+The PDF viewer opens absolute paths on the space's machine outside WSL.
+For a remote space use the path as it appears there, without a machine prefix.
+Herdr reads remote PDFs through Core in 4 MiB chunks with a 64 MiB limit.
+Click a PDF in Files to open a right split. Further clicks reuse one preview per tab or
 focus an already open PDF. Use the command above for a separate viewer.
 Files follows the focused PDF's folder.
 Ctrl+scroll zooms around the pointer. Click the document, then hold Space and

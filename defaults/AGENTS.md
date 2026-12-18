@@ -150,7 +150,9 @@ the highlighted line shows where it will land.
   Ctrl+scroll zooms around the pointer. Click the document to focus it, then
   hold Space and drag to pan. Release Space to select text in the read-only viewer.
   Use Ctrl+F to find and Ctrl+C to copy a selection on one page (Cmd on macOS).
-  Both need a text layer. Remote spaces, WSL and password prompts are unsupported.
+  Both need a text layer. Use an absolute path on the space's machine. Remote
+  PDFs are read into memory through Core in 4 MiB chunks, up to 64 MiB per file.
+  WSL and password prompts are unsupported.
   The native component is private to the shipped `pdf-viewer` mod.
 - Every terminal is a core terminal. Herdr labels the ones it starts with
   `herdr.space=<id>` and `herdr.tab=<id>`. **A terminal with those

@@ -1242,7 +1242,7 @@ fn read_remote(machine: &str, path: &str) -> Result<Option<String>, String> {
     read_remote_with(path, |command, args| run_remote(machine, command, args, None))
 }
 
-fn windows_preview_path_allowed(path: &str) -> bool {
+pub(crate) fn windows_preview_path_allowed(path: &str) -> bool {
     if path.starts_with(r"\??\") {
         return false;
     }
@@ -1772,8 +1772,7 @@ pub fn install_policy() -> async_channel::Receiver<Request> {
 /// supplies the document path, so the JS component cannot substitute one.
 pub fn view_policy(policy: herdr_shell::policy::Policy, name: &str, props: &Value, machine: Option<&str>) -> herdr_shell::policy::Policy {
     if name == crate::pdf::MOD_NAME {
-        let props = crate::pdf::check_location(machine).map(|_| props);
-        policy.with_host_module(crate::pdf::module(props)).expect("valid PDF module")
+        policy.with_host_module(crate::pdf::module(props, machine)).expect("valid PDF module")
     } else {
         policy
     }

@@ -668,13 +668,34 @@ impl PdfView {
         cx: &mut Context<Self>,
     ) -> Self {
         let load_path = path.clone();
+        Self::with_loader(path, move || std::fs::read(load_path), style, quality, cx)
+    }
+
+    /// Open an in-memory document. The name is only used in the toolbar.
+    pub fn from_bytes(
+        name: PathBuf,
+        bytes: Vec<u8>,
+        style: PdfStyleFn,
+        quality: PdfQualityFn,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::with_loader(name, move || Ok(bytes), style, quality, cx)
+    }
+
+    fn with_loader(
+        path: PathBuf,
+        load: impl FnOnce() -> std::io::Result<Vec<u8>> + Send + 'static,
+        style: PdfStyleFn,
+        quality: PdfQualityFn,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.spawn(async move |this, cx| {
             // Read the file off-thread, keep the bytes (so an encrypted PDF can be
             // retried with a password without re-reading), then parse + measure.
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
-                    let bytes = Arc::new(std::fs::read(&load_path).map_err(|e| e.to_string())?);
+                    let bytes = Arc::new(load().map_err(|e| e.to_string())?);
                     Ok::<_, String>((bytes.clone(), prepare(bytes, "")))
                 })
                 .await;

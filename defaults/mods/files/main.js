@@ -148,7 +148,7 @@ export default class Files extends View {
       this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
       this.pending = new Set(); this.marks = {}; this.show(null); this.error = null; this.limited = false;
       this.loading = false;
-      if (saved?.file) this.show(saved.file, cx);
+      if (saved?.file && !/\.pdf$/i.test(saved.file)) this.show(saved.file, cx);
     }
     const context = this.context;
     const now = Date.now();
@@ -237,14 +237,18 @@ export default class Files extends View {
     const context = this.context, root = this.root, on = this.on;
     if (/\.pdf$/i.test(path)) {
       // A layout terminal can belong to a different machine than the active space.
-      if (on || spaces().find(s => s.active)?.machine || settings()?.wsl) {
-        this.fileError = "PDF viewing is only available for local files outside WSL.";
+      const machine = spaces().find(s => s.active)?.machine ?? null;
+      const pane = focused()?.pane;
+      if (settings()?.wsl) this.fileError = "PDF viewing is unavailable in WSL.";
+      else if ((on ?? null) !== machine) this.fileError = "Open the PDF in a space on the same machine.";
+      else if (!pane) this.fileError = "Focus a pane in this space to preview a PDF.";
+      if (this.fileError) {
         cx.notify();
         return;
       }
-      // Keep the tree open. Only an explicit click should update the tab's preview.
+      // Bind the request to this pane even if focus changes before dispatch.
       this.file = null;
-      if (this.current(context)) run("pane.split", { direction: "right", mod: "pdf-viewer", props: { path: under(root, path), preview: true } });
+      if (this.current(context)) run("pane.split", { pane, direction: "right", mod: "pdf-viewer", props: { path: under(root, path), preview: true } });
       return;
     }
     cx.spawn(async cx => {

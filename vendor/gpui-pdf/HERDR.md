@@ -17,6 +17,10 @@ splits. `src/navigation.rs` handles Ctrl+wheel and Space+drag on the
 document viewport. Search, selection and scrollbar dragging account
 for horizontal scroll offsets.
 
+`PdfView::from_bytes` accepts an owned buffer for remote documents. The
+toolbar uses the supplied filename. Parsing runs on the same background
+path as a local file and never reads that filename from disk.
+
 ## Checking an upgrade
 
 Compare the upstream source with `src/lib.rs` and `src/navigation.rs`.

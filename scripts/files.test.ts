@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const source = await readFile(new URL("../defaults/mods/files/main.js", import.meta.url), "utf8");
-const loadFiles = new Function("View", "readTextFile", "run", "spaces", "settings",
+const loadFiles = new Function("View", "readTextFile", "run", "spaces", "settings", "focused",
   `${source.replace(/^import .*;$/gm, "").replace("export default class", "class")}; return Files;`);
 const directorySource = source.slice(source.indexOf("async function directory("), source.indexOf("\nexport default class"));
 const loadDirectory = (exec: Function, platform: string, settings = {}) => new Function("exec", "window", "settings", `${directorySource}; return directory;`)(exec, () => ({ platform }), () => settings);
@@ -32,7 +32,7 @@ test("Files previews guest files under / without constructing a UNC path", async
 
 test("Files requests a reusable PDF preview only for a current click", () => {
   const calls: unknown[][] = [];
-  const Files = loadFiles(class {}, undefined, (...args: unknown[]) => calls.push(args), () => [{ active: true, machine: null }], () => ({}));
+  const Files = loadFiles(class {}, undefined, (...args: unknown[]) => calls.push(args), () => [{ active: true, machine: null }], () => ({}), () => ({ pane: "p1" }));
   const files = new Files();
   files.root = "/tmp/papers/";
   files.current = () => true;
@@ -40,17 +40,28 @@ test("Files requests a reusable PDF preview only for a current click", () => {
   expect(files.file).toBeNull();
   files.current = () => false;
   files.show("stale.pdf", {});
-  expect(calls).toEqual([["pane.split", { direction: "right", mod: "pdf-viewer", props: { path: "/tmp/papers/中文/First draft.PdF", preview: true } }]]);
+  expect(calls).toEqual([["pane.split", { pane: "p1", direction: "right", mod: "pdf-viewer", props: { path: "/tmp/papers/中文/First draft.PdF", preview: true } }]]);
 });
 
-test("Files rejects PDFs from a remote source, in a remote space, or in WSL", () => {
-  for (const [on, machine, wsl] of [["remote", null, null], [null, "remote", null], [null, null, "Ubuntu"]]) {
-    const Files = loadFiles(class {}, undefined, undefined, () => [{ active: true, machine }], () => ({ wsl }));
+test("Files targets the remote pane without persisting a machine alias in shared props", () => {
+  const calls: unknown[][] = [];
+  const Files = loadFiles(class {}, undefined, (...args: unknown[]) => calls.push(args), () => [{ active: true, machine: "vps" }], () => ({}), () => ({ pane: "vps/p1" }));
+  const files = new Files();
+  files.root = "/srv";
+  files.on = "vps";
+  files.current = () => true;
+  files.show("draft.pdf", {});
+  expect(calls).toEqual([["pane.split", { pane: "vps/p1", direction: "right", mod: "pdf-viewer", props: { path: "/srv/draft.pdf", preview: true } }]]);
+});
+
+test("Files rejects mismatched PDF sources and WSL", () => {
+  for (const [on, machine, wsl] of [["remote", null, null], [null, "remote", null], ["a", "b", null], [null, null, "Ubuntu"]]) {
+    const Files = loadFiles(class {}, undefined, undefined, () => [{ active: true, machine }], () => ({ wsl }), () => null);
     const files = new Files();
     files.on = on;
     files.current = () => true;
     files.show("paper.pdf", { notify() {} });
-    expect(files.fileError).toContain("local");
+    expect(files.fileError).toContain(wsl ? "WSL" : "same machine");
   }
 });
 
